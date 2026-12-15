@@ -80,10 +80,12 @@ const builders={
   },
   segmented(c,st){
     const opts=c.options.map(o=>typeof o==='object'?o:{value:o,label:String(o)});
-    const wide=!!c.wide;
+    // Full width when asked, when there are more than 3 options, or when the labels won't fit the narrow control column.
+    const wide=c.wide||opts.length>3||opts.reduce((n,o)=>n+o.label.length,0)>14;
     const row=h(wide?`<div class="row top"><span class="label">${esc(c.label)}</span><div class="seg grid" role="radiogroup" aria-label="${esc(c.label)}"></div></div>`
                     :`<div class="row"><span class="label">${esc(c.label)}</span><div class="field"><div class="seg" role="radiogroup" aria-label="${esc(c.label)}"></div></div></div>`);
     const seg=$('.seg',row);
+    if(wide)seg.style.gridTemplateColumns=`repeat(${opts.length<=4?opts.length:3},1fr)`; // one row up to 4, no orphans
     opts.forEach(o=>{const b=h(`<button role="radio">${esc(o.label)}</button>`);b.dataset.v=String(o.value);b.onclick=()=>st.set(c.key,o.value,row);seg.append(b)});
     row.sync=()=>{const v=String(st.get(c.key));[...seg.children].forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)})};
     row.setOptions=(allowed)=>[...seg.children].forEach(b=>b.hidden=!allowed.includes(b.dataset.v));

@@ -62,7 +62,7 @@ Shell.create({
 | `color` | `key, label, alpha?` | `alpha` names a 0–100 opacity key |
 | `toggle` | `key, label` | Boolean |
 | `select` | `key, label, options, previewFont?` | Dropdown. `previewFont` shows each option in that font |
-| `segmented` | `key, label, options, wide?` | Up to 4 short options. `wide` gives a full-width grid |
+| `segmented` | `key, label, options, wide?` | Goes full width by itself for more than 3 options or long labels (up to 4 in one row). `wide: true` forces full width |
 | `text` | `key, label, placeholder?` | Multi-line text |
 
 Any control can take `show: (state) => boolean` to hide it when it doesn't apply.
