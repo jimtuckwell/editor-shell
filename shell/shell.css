@@ -33,11 +33,11 @@ svg{display:block}
 .project .mark{width:16px;height:16px;border:1px solid var(--grey-03);background:linear-gradient(135deg,#e9e9e9,#fafafa)}
 .project .title{font-size:14px;letter-spacing:-.01em;white-space:nowrap}
 .project .meta{font-size:11px;color:var(--grey-05);letter-spacing:-.02em;white-space:nowrap}
-.tb-right{display:flex;align-items:stretch}
-.tb-btn{display:flex;align-items:center;justify-content:center;gap:10px;border-left:1px solid var(--rule);font-size:14px;letter-spacing:-.01em;padding:0 24px;transition:background .12s,color .12s}
+.tb-right{display:flex;align-items:stretch;flex:none;width:calc(var(--panel) + var(--rail))} /* spans exactly the panel + rail below */
+.tb-btn{display:flex;align-items:center;justify-content:center;gap:10px;border-left:1px solid var(--rule);font-size:14px;letter-spacing:-.01em;padding:0 12px;flex:1 1 0;min-width:0;white-space:nowrap;transition:background .12s,color .12s}
 .tb-btn:hover{background:var(--hover)}
 .tb-btn[hidden]{display:none}
-.tb-export{min-width:176px;background:var(--blue-03);color:var(--white-00);border-left:0}
+.tb-export{background:var(--blue-03);color:var(--white-00);border-left:0}
 .tb-export:hover{background:var(--blue-04)}
 
 .work{flex:1;min-height:0;display:flex}

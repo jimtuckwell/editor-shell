@@ -25,7 +25,6 @@ Shell.create({
   id: 'my-tool',               // used for saved settings and export filenames
   name: 'My Tool',             // shown in the top bar
   size: { w: 1080, h: 1080 },  // default artboard size in px
-  seeded: false,               // true adds "New seed" (R key) and info.random()
 
   defaults: { count: 12, color: '#000000', colorA: 100 },
 
@@ -79,6 +78,7 @@ Options can be plain values or `{ value, label }`.
 2. **Paint your own background.** Anything left transparent exports as transparent in PNG, GIF and WebM. JPG flattens onto white, and MP4 has no transparency.
 3. **Loop seamlessly.** The frame at `t = duration` should match `t = 0`.
 4. **Draw in artboard units.** Never read the canvas size. Use `info.w` and `info.h`.
+5. **Use the seed.** Every tool has a **New seed** button (R key), so every tool must use `info.random()` for something visible, such as placement, order, colour picks or variation. Never use `Math.random()`, which breaks exports and presets.
 
 ## Text tools
 
@@ -105,7 +105,7 @@ Video is rendered frame by frame, not screen-recorded, so there are no dropped f
 
 - **Space:** play or pause
 - **F:** fit the artboard to the screen
-- **R:** new seed (seeded tools only)
+- **R:** new seed
 - **Ctrl/Cmd + scroll:** zoom towards the cursor
 - **Scroll or drag:** pan
 

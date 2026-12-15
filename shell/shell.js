@@ -126,7 +126,7 @@ function create(tool){
     <header class="topbar">
       <div class="project"><div class="mark"></div><span class="title"></span><span class="meta" id="sizeMeta"></span></div>
       <div class="tb-right">
-        <button class="tb-btn" id="seedBtn" hidden title="New random seed (R)">${ICONS.dice}<span>New seed</span></button>
+        <button class="tb-btn" id="seedBtn" title="New random seed (R)">${ICONS.dice}<span>New seed</span></button>
         <button class="tb-btn tb-export" id="exportBtn">${ICONS.export}Export</button>
       </div>
     </header>
@@ -426,7 +426,8 @@ function create(tool){
   hIn.onchange=()=>setSize(V.w,+hIn.value||V.h,null);
   el('resetBtn').onclick=()=>{S=structuredClone(tool.defaults||{});t=0;changed()};
   const seedBtn=el('seedBtn');
-  if(tool.seeded){seedBtn.hidden=false;seedBtn.onclick=()=>{V.seed=(Math.random()*1e9)|0;dirty=true;persist();drawPresetThumbs()}}
+  // Every tool has New seed. Tools must use info.random() for something so it always does a job.
+  seedBtn.onclick=()=>{V.seed=(Math.random()*1e9)|0;dirty=true;persist()};
   el('exportBtn').onclick=()=>showView('export');
 
   document.addEventListener('keydown',e=>{
@@ -434,7 +435,7 @@ function create(tool){
     if(e.target.closest('input,textarea,select'))return;
     if(e.key===' '&&durationOf(S)>0){e.preventDefault();setPlaying(!playing)}
     else if(e.key==='f'||e.key==='F'){userView=false;layout()}
-    else if((e.key==='r'||e.key==='R')&&tool.seeded&&!e.ctrlKey&&!e.metaKey)seedBtn.click();
+    else if((e.key==='r'||e.key==='R')&&!e.ctrlKey&&!e.metaKey)seedBtn.click();
   });
 
   /* =====================================================================

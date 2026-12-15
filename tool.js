@@ -30,11 +30,17 @@ function layoutWords(s,info){
     ln.items.forEach(b=>{out.push({word:b.w,x,base,tw:b.tw,boxX:x,boxY:base-asc,boxW:b.tw+pad*2,boxH:asc+desc,pad});x+=b.tw+pad*2+space})});
   return out;
 }
+/* Entrance order for each word. Random uses the seed, so New seed reshuffles it. */
+function entranceOrder(s,n,random){
+  const idx=[...Array(n).keys()];
+  if(s.from==='End')return idx.map(i=>n-1-i);
+  if(s.from==='Random'){const p=[...idx];for(let i=n-1;i>0;i--){const j=Math.floor(random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}const ord=[];p.forEach((w,k)=>ord[w]=k);return ord}
+  return idx;
+}
 const easeOut=p=>1-Math.pow(1-p,4);
 
 /* Animation state for word i at time t: {alpha, dy}. */
-function wordAnim(s,i,n,t,dur){
-  const order=s.from==='Start'?i:n-1-i;
+function wordAnim(s,i,n,t,dur,order){
   const start=order*s.stagger;
   const p=Math.min(1,Math.max(0,(t-start)/s.wordDur));const e=easeOut(p);
   let alpha=e;
@@ -94,7 +100,7 @@ Shell.create({
         {type:'slider',key:'rise',label:'Rise Distance',min:0,max:1.5,step:.05},
       ]},
       {title:'Direction',open:true,controls:[
-        {type:'segmented',key:'from',label:'Origin',options:['Start','End']},
+        {type:'segmented',key:'from',label:'Origin',options:['Start','End','Random']},
         {type:'toggle',key:'fadeOut',label:'Fade Out at End'},
       ]},
     ]},
@@ -105,10 +111,10 @@ Shell.create({
     const {w,h,rgba}=info;
     if(s.bg==='Solid'){ctx.fillStyle=rgba(s.bgColor,s.bgA);ctx.fillRect(0,0,w,h)}
     else if(s.bg==='Gradient'){const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,rgba(s.bgColor,s.bgA));g.addColorStop(1,rgba(s.bgColor2,s.bgA));ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
-    const items=layoutWords(s,info);
+    const items=layoutWords(s,info);const order=entranceOrder(s,items.length,info.random);
     ctx.font=fontCSS(s);ctx.letterSpacing=s.spacing+'px';ctx.textBaseline='alphabetic';
     items.forEach((it,i)=>{
-      const a=wordAnim(s,i,items.length,t,info.duration);if(a.alpha<=0)return;
+      const a=wordAnim(s,i,items.length,t,info.duration,order[i]);if(a.alpha<=0)return;
       ctx.save();ctx.globalAlpha=a.alpha;ctx.translate(0,a.dy);
       if(s.hlOn){ctx.fillStyle=rgba(s.hl,s.hlA);ctx.beginPath();ctx.roundRect(it.boxX,it.boxY,it.boxW,it.boxH,Math.min(s.hlRad,it.boxH/2));ctx.fill()}
       ctx.fillStyle=rgba(s.color,s.colorA);ctx.fillText(it.word,it.x+it.pad,it.base);
@@ -123,8 +129,8 @@ Shell.create({
     let bg='',defs='';
     if(s.bg==='Solid')bg=`<rect width="${w}" height="${h}" fill="${rgba(s.bgColor,s.bgA)}"/>`;
     else if(s.bg==='Gradient'){defs=`<defs><linearGradient id="bg" x1="0" y1="0" x2="${w}" y2="${h}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgba(s.bgColor,s.bgA)}"/><stop offset="1" stop-color="${rgba(s.bgColor2,s.bgA)}"/></linearGradient></defs>`;bg=`<rect width="${w}" height="${h}" fill="url(#bg)"/>`}
-    const items=layoutWords(s,info);
-    const words=items.map((it,i)=>{const a=wordAnim(s,i,items.length,t,info.duration);if(a.alpha<=0)return '';
+    const items=layoutWords(s,info);const order=entranceOrder(s,items.length,info.random);
+    const words=items.map((it,i)=>{const a=wordAnim(s,i,items.length,t,info.duration,order[i]);if(a.alpha<=0)return '';
       const r=s.hlOn?`<rect x="${x(it.boxX)}" y="${x(it.boxY)}" width="${x(it.boxW)}" height="${x(it.boxH)}" rx="${x(Math.min(s.hlRad,it.boxH/2))}" fill="${rgba(s.hl,s.hlA)}"/>`:'';
       return `<g opacity="${x(a.alpha)}" transform="translate(0 ${x(a.dy)})">${r}<text x="${x(it.x+it.pad)}" y="${x(it.base)}">${e(it.word)}</text></g>`}).join('');
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}${bg}<g font-family="${e(s.font)}, sans-serif" font-size="${s.size}" font-weight="${s.weight}" letter-spacing="${s.spacing}" fill="${rgba(s.color,s.colorA)}">${words}</g></svg>`;
