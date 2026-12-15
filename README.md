@@ -80,6 +80,13 @@ Options can be plain values or `{ value, label }`.
 3. **Loop seamlessly.** The frame at `t = duration` should match `t = 0`.
 4. **Draw in artboard units.** Never read the canvas size. Use `info.w` and `info.h`.
 
+## Text tools
+
+Any tool that sets type follows these two standards:
+
+1. **Force Caps toggle.** A `toggle` with key `caps` and label `Force Caps`, placed straight after the text control and off by default. It changes only what's drawn and exported: apply it at layout time with `toLocaleUpperCase()` and never rewrite the user's text.
+2. **Standard font list.** Offer exactly these fonts in a `select` with `previewFont: true`, in this order: DM Sans, Barlow, Inter, Space Grotesk, Geist, Geist Mono. Load them in `index.html` with the full weight range. Variable fonts use `wght@300..700`. Barlow is static, so it needs `wght@300;400;500;600;700`.
+
 ## Export
 
 The Export button opens the export panel.
