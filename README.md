@@ -64,9 +64,19 @@ Shell.create({
 | `select` | `key, label, options, previewFont?` | Dropdown. `previewFont` shows each option in that font |
 | `segmented` | `key, label, options, wide?` | Goes full width by itself for more than 3 options or long labels (up to 4 in one row). `wide: true` forces full width |
 | `text` | `key, label, placeholder?` | Multi-line text |
+| `file` | `key, label, multiple?, maxSize?, drop?, accept?` | Image uploads: button plus drop on the canvas. See Images below |
 
 Any control can take `show: (state) => boolean` to hide it when it doesn't apply.
 Options can be plain values or `{ value, label }`.
+
+### Images (the `file` control)
+
+`{ type: 'file', key: 'images', label: 'Images' }` adds an **Add images** button, thumbnails with × to remove, and **Clear**. Images can also be dropped on the canvas: they go to the first file control unless it sets `drop: false`.
+
+- Each image is downscaled so its longest side is at most `maxSize` px (default 600), then stored as a PNG data URL. `multiple: false` keeps only one image.
+- The state value is an array of `{ name, src, w, h }`. Give the key a default of `[]`.
+- In `render`, call `info.image(item)` to get the decoded `<img>` and draw it with `ctx.drawImage`. It returns `null` if the image isn't ready, so skip it in that case. In `renderSVG`, use `<image href="${item.src}">`.
+- Uploads live only in memory. They're left out of saved settings and presets, and Reset and applying a preset keep the current uploads. After a reload the user re-adds them, and the hint under the control says so.
 
 ### The `info` object passed to render
 

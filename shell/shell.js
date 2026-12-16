@@ -39,6 +39,37 @@ function rgba(hex,a=100){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16}
    Control builders. Each takes a spec and a store {get(k), set(k,v)}.
    Each returns a row element with row.sync() to refresh from the store.
    ===================================================================== */
+/* =====================================================================
+   Image uploads (the `file` control). Each image is downscaled so its
+   longest side is at most maxSize px, re-encoded as a PNG data URL, and
+   decoded once into a cache so render() can draw it synchronously.
+   State holds plain objects {name, src, w, h}; info.image(item) returns
+   the ready <img>, or null if it isn't loaded.
+   ===================================================================== */
+const imageCache=new Map();
+function loadImage(src){
+  if(imageCache.has(src))return Promise.resolve(imageCache.get(src));
+  return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{imageCache.set(src,im);res(im)};im.onerror=()=>rej(new Error('Could not read that image'));im.src=src});
+}
+async function readImageFile(file,maxSize=600){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=await loadImage(url);imageCache.delete(url);
+    const k=Math.min(1,maxSize/Math.max(im.naturalWidth,im.naturalHeight));
+    const w=Math.max(1,Math.round(im.naturalWidth*k)),h=Math.max(1,Math.round(im.naturalHeight*k));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);
+    const src=cv.toDataURL('image/png');await loadImage(src);
+    return {name:file.name,src,w,h};
+  }finally{URL.revokeObjectURL(url)}
+}
+async function addImageFiles(files,c,st){
+  const list=[...files].filter(f=>/^image\//.test(f.type));if(!list.length)return 0;
+  const items=[];for(const f of list){try{items.push(await readImageFile(f,c.maxSize||600))}catch(e){console.warn(e)}}
+  const cur=c.multiple===false?[]:(st.get(c.key)||[]);
+  st.set(c.key,c.multiple===false?items.slice(-1):cur.concat(items));
+  return items.length;
+}
+
 const builders={
   slider(c,st){
     const {min=0,max=100,step=1}=c;
@@ -91,6 +122,26 @@ const builders={
     row.setOptions=(allowed)=>[...seg.children].forEach(b=>b.hidden=!allowed.includes(b.dataset.v));
     return row;
   },
+  file(c,st){
+    const multi=c.multiple!==false;
+    const row=h(`<div class="row top"><span class="label">${esc(c.label)}</span><div class="file-list"></div>
+      <div class="file-actions"><label class="pre-btn file-add" tabindex="0">${multi?'Add images':'Choose image'}<input type="file" accept="${esc(c.accept||'image/*')}" ${multi?'multiple':''} hidden></label><button class="pre-btn file-clear">Clear</button></div>
+      <div class="file-hint">${c.drop!==false?'Or drop images on the canvas. ':''}Not saved: re-add after reloading.</div></div>`);
+    const list=$('.file-list',row),input=$('input',row),clear=$('.file-clear',row);
+    const add=$('.file-add',row);add.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}};
+    input.onchange=async()=>{await addImageFiles(input.files,c,st);input.value='';flash(row)};
+    clear.onclick=()=>st.set(c.key,[],row);
+    row.sync=()=>{
+      const items=st.get(c.key)||[];clear.hidden=!items.length;list.hidden=!items.length;
+      if(list.dataset.v===items.map(i=>i.src.length+i.name).join('|'))return; // unchanged
+      list.dataset.v=items.map(i=>i.src.length+i.name).join('|');list.innerHTML='';
+      items.forEach((it,i)=>{const th=h(`<div class="file-thumb"><img alt=""><button class="pre-del" aria-label="Remove image" title="Remove">×</button></div>`);
+        $('img',th).src=it.src;$('img',th).alt=it.name;th.title=it.name;
+        $('button',th).onclick=()=>{const a=[...(st.get(c.key)||[])];a.splice(i,1);st.set(c.key,a,row)};list.append(th)});
+    };
+    row.fileControl=c;
+    return row;
+  },
 };
 
 function section(title,open){
@@ -113,14 +164,18 @@ function create(tool){
   const durationOf=(s)=>Math.max(0,typeof tool.duration==='function'?tool.duration(s):(tool.duration||0));
 
   /* ---------- State ---------- */
+  // Keys of `file` controls: uploads live in memory only, never in saved settings or presets.
+  const FILE_KEYS=new Set();(tool.panels||[]).forEach(p=>(p.sections||[]).forEach(sec=>(sec.controls||[]).forEach(c=>{if(c.type==='file')FILE_KEYS.add(c.key)})));
+  const withoutFiles=o=>{const r={...o};FILE_KEYS.forEach(k=>delete r[k]);return r};
+  const keepFiles=()=>{const r={};FILE_KEYS.forEach(k=>r[k]=S[k]);return r};
   const saved=(()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY))||{}}catch{return {}}})();
-  let S={...structuredClone(tool.defaults||{}),...(saved.state||{})};
+  let S={...structuredClone(tool.defaults||{}),...withoutFiles(saved.state||{})};
   const V={w:saved.w||DEFAULT_SIZE.w,h:saved.h||DEFAULT_SIZE.h,ratio:saved.ratio??DEFAULT_SIZE.ratio??null,seed:saved.seed??1};
   const E={format:'png',scale:1,jpgQuality:90,fps:30,loops:1,videoQuality:'high',gifLoop:true,...(saved.exp||{})};
   let t=0,playing=true,dirty=true;
   let zoom=1,userView=false,panX=0,panY=0;
   let saveTimer;
-  const persist=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify({state:S,w:V.w,h:V.h,ratio:V.ratio,seed:V.seed,exp:E}))}catch{}},250)};
+  const persist=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify({state:withoutFiles(S),w:V.w,h:V.h,ratio:V.ratio,seed:V.seed,exp:E}))}catch{}},250)};
 
   /* ---------- DOM ---------- */
   document.title=`${tool.name||'Untitled'} | Editor`;
@@ -235,7 +290,7 @@ function create(tool){
     presets.forEach((pr,i)=>{
       const b=h(`<div class="preset" role="button" tabindex="0" title="Apply ${esc(pr.name)}"><canvas></canvas><span class="pn"></span><button class="pre-del" aria-label="Delete preset" title="Delete">×</button></div>`);
       $('.pn',b).textContent=pr.name;
-      const apply=()=>{S={...structuredClone(tool.defaults||{}),...structuredClone(pr.values||{})};if(pr.seed!=null)V.seed=pr.seed;t=0;changed();pmsg(`Applied "${pr.name}"`)};
+      const apply=()=>{S={...structuredClone(tool.defaults||{}),...structuredClone(withoutFiles(pr.values||{})),...keepFiles()};if(pr.seed!=null)V.seed=pr.seed;t=0;changed();pmsg(`Applied "${pr.name}"`)};
       b.onclick=apply;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();apply()}};
       $('.pre-del',b).onclick=e=>{e.stopPropagation();presets.splice(i,1);savePresets();renderPresetGrid();pmsg(`Deleted "${pr.name}"`)};
       presetThumbs.push({cv:$('canvas',b),values:pr.values||{},seed:pr.seed});pGrid.append(b);
@@ -244,7 +299,7 @@ function create(tool){
   }
   function savePreset(){
     const name=pName.value.trim()||`Preset ${presets.length+1}`;
-    const entry={name,values:structuredClone(S),seed:V.seed,created:new Date().toISOString()};
+    const entry={name,values:structuredClone(withoutFiles(S)),seed:V.seed,created:new Date().toISOString()};
     const i=presets.findIndex(p=>p.name===name);
     if(i>=0)presets[i]=entry;else presets.push(entry);   // same name overwrites
     savePresets();pName.value='';renderPresetGrid();pmsg(i>=0?`Updated "${name}"`:`Saved "${name}"`);
@@ -269,7 +324,7 @@ function create(tool){
   };
   async function drawPresetThumbs(){
     for(const p of presetThumbs){
-      const st={...structuredClone(tool.defaults||{}),...structuredClone(p.values)};
+      const st={...structuredClone(tool.defaults||{}),...structuredClone(p.values),...keepFiles()};
       await ensureFonts(st);
       const tw=240,th=Math.round(240*V.h/V.w);p.cv.width=tw;p.cv.height=th;
       const c=p.cv.getContext('2d');const dur=durationOf(st);
@@ -332,7 +387,7 @@ function create(tool){
 
   /* ---------- Rendering ---------- */
   function info(scale,st,mode,seed=V.seed){
-    return {w:V.w,h:V.h,scale,duration:durationOf(st),seed,random:mulberry32(seed*9301+49297),mode,rgba};
+    return {w:V.w,h:V.h,scale,duration:durationOf(st),seed,random:mulberry32(seed*9301+49297),mode,rgba,image:it=>(it&&imageCache.get(it.src))||null};
   }
   // Draw one frame into ctx at the given scale. Tools always draw in artboard units (V.w × V.h).
   function renderInto(ctx,scale,st,time,mode,seed){
@@ -415,6 +470,14 @@ function create(tool){
   const endDrag=()=>{drag=null;canvasEl.classList.remove('panning')};
   canvasEl.addEventListener('pointerup',endDrag);canvasEl.addEventListener('pointercancel',endDrag);
   canvasEl.classList.add('can-pan');
+  // Drop images on the canvas: they go to the first file control that allows dropping.
+  const dropRow=rows.find(r=>r.fileControl&&r.fileControl.drop!==false);
+  if(dropRow){
+    canvasEl.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();canvasEl.classList.add('dropping')}});
+    canvasEl.addEventListener('dragleave',e=>{if(e.target===canvasEl)canvasEl.classList.remove('dropping')});
+    canvasEl.addEventListener('drop',async e=>{e.preventDefault();canvasEl.classList.remove('dropping');
+      const n=await addImageFiles(e.dataTransfer.files,dropRow.fileControl,toolStore);if(n)flash(dropRow)});
+  }
   new ResizeObserver(layout).observe(canvasEl);
 
   /* ---------- Menus, size, reset, seed ---------- */
@@ -426,7 +489,7 @@ function create(tool){
     setSize(a>=c?base*a/c:base,a>=c?base:base*c/a,b.dataset.r);el('sizeMenu').classList.remove('on')});
   wIn.onchange=()=>setSize(+wIn.value||V.w,V.h,null);
   hIn.onchange=()=>setSize(V.w,+hIn.value||V.h,null);
-  el('resetBtn').onclick=()=>{S=structuredClone(tool.defaults||{});t=0;changed()};
+  el('resetBtn').onclick=()=>{S={...structuredClone(tool.defaults||{}),...keepFiles()};t=0;changed()}; // reset keeps uploads; use Clear to remove them
   const seedBtn=el('seedBtn');
   // Every tool has New seed. Tools must use info.random() for something so it always does a job.
   seedBtn.onclick=()=>{V.seed=(Math.random()*1e9)|0;dirty=true;persist()};
